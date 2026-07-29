@@ -129,7 +129,7 @@
 
       <section class="settings-section">
         <h3>Broker MQTT</h3>
-        <p class="hint-text">Collegamento via WebSocket. Un broker pubblico è impostato di default solo per test — non inviare dati sensibili.</p>
+        <p class="hint-text">Un browser parla MQTT solo via WebSocket: la porta dev'essere quella WebSocket del broker, non quella MQTT su TCP (1883 e 8883 non funzionano). Per <code>broker.hivemq.com</code>: porta <strong>8884</strong>, percorso <code>/mqtt</code>, TLS attivo. È un broker pubblico di test — non inviare dati sensibili.</p>
         <div class="mqtt-grid">
           <label>Host <input type="text" id="mqttHost" placeholder="broker.hivemq.com"></label>
           <label>Porta <input type="number" id="mqttPort" placeholder="8884"></label>
