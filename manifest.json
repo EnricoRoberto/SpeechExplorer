@@ -1,0 +1,14 @@
+{
+  "name": "SpeechExplorer",
+  "short_name": "SpeechExplorer",
+  "description": "Intercettazione e classificazione vocale in tempo reale, tema agente segreto.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060607",
+  "theme_color": "#060607",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
