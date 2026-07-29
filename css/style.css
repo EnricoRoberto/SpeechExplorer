@@ -255,8 +255,11 @@ input[type=color]{ width:34px; height:34px; padding:0; border:none; border-radiu
 .mqtt-grid label.toggle-row{ flex-direction:row; align-items:center; }
 
 .mqtt-actions{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
-.mqtt-status{ font-size:12px; color: var(--text-dim); display:flex; align-items:center; gap:6px; }
-.dot{ width:9px; height:9px; border-radius:50%; display:inline-block; }
+/* I messaggi d'errore sono discorsivi: la riga deve poter andare a capo
+   occupando tutta la larghezza, senza schiacciare il pallino di stato. */
+.mqtt-status{ font-size:12px; color: var(--text-dim); display:flex; align-items:flex-start; gap:6px; flex: 1 1 100%; line-height:1.45; }
+.mqtt-status.is-error{ color: var(--red-bright); }
+.dot{ width:9px; height:9px; border-radius:50%; display:inline-block; flex:0 0 auto; margin-top:4px; }
 .dot-off{ background: var(--silver); }
 .dot-connecting{ background: #e0b23c; animation: blink 1s infinite; }
 .dot-on{ background:#5fd97a; box-shadow:0 0 6px #5fd97a; }

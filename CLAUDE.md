@@ -71,6 +71,18 @@ detection: non ne esiste una affidabile per questo parametro.
 L'ascolto in altoparlante è consentito solo con `settings.audio.deviceId`
 valorizzato — col microfono interno l'innesco è immediato e certo.
 
+## MQTT
+
+Il collegamento passa per forza da WebSocket: le porte MQTT su TCP (1883,
+8883) sono irraggiungibili da un browser e vengono rifiutate prima di
+tentare, con una spiegazione. Non rimuovere quel controllo: senza, il
+tentativo scade in silenzio e sembra un guasto dell'app.
+
+La riconnessione automatica di `mqtt.js` non deve sovrascrivere un errore
+già mostrato, altrimenti l'utente vede solo «Connessione in corso…» a ciclo
+infinito. Esiste anche un watchdog perché un broker che non risponde non
+emette alcun evento.
+
 ## Asset e cache
 
 `index.html` referenzia CSS e JS con `?v=dev`; il workflow sostituisce il

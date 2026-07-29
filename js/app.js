@@ -86,7 +86,7 @@
     };
   }
 
-  const mqttState = { client: null, status: 'off', lastError: '' };
+  const mqttState = { client: null, status: 'off', lastError: '', attempts: 0, watchdog: null };
 
   /* ------------------------------------------------------------------
      Persistenza impostazioni
@@ -362,9 +362,26 @@
   function updateMqttStatusUI() {
     const dotClass = { off: 'dot-off', connecting: 'dot-connecting', on: 'dot-on', error: 'dot-error' }[mqttState.status] || 'dot-off';
     const label = { off: 'Non connesso', connecting: 'Connessione in corso…', on: 'Connesso', error: 'Errore: ' + mqttState.lastError }[mqttState.status];
-    el.mqttStatus.innerHTML = '<i class="dot ' + dotClass + '"></i> ' + label;
+    el.mqttStatus.className = 'mqtt-status' + (mqttState.status === 'error' ? ' is-error' : '');
+    el.mqttStatus.innerHTML = '<i class="dot ' + dotClass + '"></i> <span></span>';
+    el.mqttStatus.querySelector('span').textContent = label;
     el.btnMqttConnect.hidden = mqttState.status === 'on' || mqttState.status === 'connecting';
     el.btnMqttDisconnect.hidden = !(mqttState.status === 'on' || mqttState.status === 'connecting');
+  }
+
+  // Un browser parla MQTT solo incapsulato in WebSocket: le porte TCP native
+  // non sono raggiungibili e il tentativo scadrebbe senza spiegazioni.
+  const MQTT_TCP_PORTS = { 1883: 'MQTT su TCP in chiaro', 8883: 'MQTT su TCP con TLS' };
+
+  function describeMqttMisconfiguration(cfg) {
+    if (MQTT_TCP_PORTS[cfg.port]) {
+      return 'la porta ' + cfg.port + ' è ' + MQTT_TCP_PORTS[cfg.port] + ', che un browser non può usare. '
+        + 'Serve una porta WebSocket — per broker.hivemq.com: 8884 con TLS e percorso /mqtt.';
+    }
+    if (!cfg.tls && location.protocol === 'https:') {
+      return 'questa pagina è servita in HTTPS, quindi il browser blocca le connessioni ws:// non cifrate. Attiva TLS e usa la porta WebSocket sicura.';
+    }
+    return null;
   }
 
   el.btnMqttConnect.addEventListener('click', () => {
@@ -377,35 +394,87 @@
       username: el.mqttUser.value,
       password: el.mqttPass.value
     };
+    const problem = describeMqttMisconfiguration(cfg);
+    if (problem) { setMqttStatus('error', problem); return; }
     connectMqtt(cfg);
   });
 
   el.btnMqttDisconnect.addEventListener('click', () => disconnectMqtt());
 
+  const MQTT_MAX_ATTEMPTS = 3;
+  const MQTT_ATTEMPT_TIMEOUT = 9000;
+
+  function clearMqttWatchdog() {
+    if (mqttState.watchdog) { clearTimeout(mqttState.watchdog); mqttState.watchdog = null; }
+  }
+
+  // Se il broker non risponde non arriva alcun evento: senza questo timer lo
+  // stato resterebbe "Connessione in corso…" a tempo indeterminato.
+  function armMqttWatchdog() {
+    clearMqttWatchdog();
+    mqttState.watchdog = setTimeout(() => {
+      if (mqttState.status === 'connecting') {
+        giveUpMqtt('nessuna risposta dal broker entro ' + (MQTT_ATTEMPT_TIMEOUT / 1000) + ' secondi. Verifica host, porta WebSocket e percorso.');
+      }
+    }, MQTT_ATTEMPT_TIMEOUT);
+  }
+
+  function giveUpMqtt(reason) {
+    clearMqttWatchdog();
+    if (mqttState.client) {
+      try { mqttState.client.end(true); } catch (e) { /* noop */ }
+      mqttState.client = null;
+    }
+    setMqttStatus('error', reason);
+  }
+
   function connectMqtt(cfg) {
     disconnectMqtt();
     const protocol = cfg.tls ? 'wss' : 'ws';
     const url = protocol + '://' + cfg.host + ':' + cfg.port + cfg.path;
+    mqttState.attempts = 1;
     setMqttStatus('connecting');
+    armMqttWatchdog();
     try {
       const client = mqtt.connect(url, {
         username: cfg.username || undefined,
         password: cfg.password || undefined,
-        connectTimeout: 8000,
+        connectTimeout: MQTT_ATTEMPT_TIMEOUT,
         reconnectPeriod: 4000,
         clientId: 'speechexplorer_' + uid()
       });
       mqttState.client = client;
-      client.on('connect', () => setMqttStatus('on'));
-      client.on('reconnect', () => setMqttStatus('connecting'));
-      client.on('close', () => { if (mqttState.status !== 'error') setMqttStatus('off'); });
-      client.on('error', (err) => setMqttStatus('error', (err && err.message) || 'connessione fallita'));
+
+      client.on('connect', () => { clearMqttWatchdog(); mqttState.attempts = 0; setMqttStatus('on'); });
+
+      // La riconnessione automatica non deve cancellare l'errore già mostrato,
+      // altrimenti il messaggio lampeggia e l'utente vede solo "in corso".
+      client.on('reconnect', () => {
+        mqttState.attempts++;
+        if (mqttState.attempts > MQTT_MAX_ATTEMPTS) {
+          giveUpMqtt((mqttState.lastError || 'connessione non riuscita')
+            + ' — interrotto dopo ' + MQTT_MAX_ATTEMPTS + ' tentativi.');
+          return;
+        }
+        if (mqttState.status !== 'error') setMqttStatus('connecting');
+        armMqttWatchdog();
+      });
+
+      client.on('close', () => {
+        if (mqttState.status === 'on') setMqttStatus('off');
+      });
+
+      client.on('error', (err) => {
+        setMqttStatus('error', (err && err.message) || 'connessione fallita');
+      });
     } catch (e) {
-      setMqttStatus('error', e.message);
+      giveUpMqtt(e.message);
     }
   }
 
   function disconnectMqtt() {
+    clearMqttWatchdog();
+    mqttState.attempts = 0;
     if (mqttState.client) {
       try { mqttState.client.end(true); } catch (e) { /* noop */ }
       mqttState.client = null;

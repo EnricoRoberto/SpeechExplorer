@@ -14,7 +14,9 @@ Web app a tema "agente segreto" per intercettare, trascrivere e classificare in 
 - **Durata sessione**: 5/10/15/20 minuti selezionabili, oppure modalità "senza limite" con arresto automatico di sicurezza dopo 2 ore.
 - **Lista risultati in tempo reale**, scorrevole, con badge parlante/categoria/esito pubblicazione MQTT.
 - **Cronologia** salvata automaticamente a fine sessione (localStorage del dispositivo), consultabile e svuotabile dalle impostazioni.
-- **Integrazione MQTT via WebSocket** (libreria `mqtt.js`, CDN gratuita): configura host/porta/path/TLS/credenziali/topic; invia un messaggio quando una parola chiave e/o una specifica voce vengono rilevate. Stato del collegamento sempre visibile nelle impostazioni (● connesso/connessione/errore).
+- **Integrazione MQTT via WebSocket** (libreria `mqtt.js`, CDN gratuita): configura host/porta/path/TLS/credenziali/topic; invia un messaggio quando una parola chiave e/o una specifica voce vengono rilevate. Stato del collegamento sempre visibile nelle impostazioni (● connesso/connessione/errore), con messaggi di errore espliciti invece di attese indefinite.
+
+  > **La porta dev'essere quella WebSocket del broker.** Un browser non può aprire socket TCP, quindi le porte MQTT native (1883 e 8883) non funzionano e l'app le rifiuta spiegando perché. Per `broker.hivemq.com`: porta **8884**, percorso `/mqtt`, TLS attivo. Servendo la pagina in HTTPS, anche le porte WebSocket in chiaro (`ws://`) sono bloccate dal browser.
 - **Schermata unica**: impostazioni e cronologia sono pannelli overlay, non pagine separate.
 
 ## Requisiti tecnici
