@@ -76,7 +76,7 @@ html,body{
 .gun-barrel.active{ animation-duration: 2.2s; box-shadow: 0 0 20px var(--red-bright); border-color: var(--red-bright); }
 
 .logo{
-  margin:0; flex:1; line-height:1.05;
+  margin:0; flex:1; min-width:0; line-height:1.05;
   font-family: 'Trebuchet MS', 'Arial Narrow', sans-serif;
   font-weight: 800; letter-spacing: 2px;
   font-size: 22px; color: var(--text);
@@ -191,6 +191,10 @@ html,body{
 }
 
 /* ---------------- OVERLAYS ---------------- */
+/* [hidden] deve battere il display:flex qui sotto, altrimenti i pannelli
+   restano sempre visibili sopra l'app. */
+[hidden]{ display: none !important; }
+
 .overlay{
   position: fixed; inset:0; background: rgba(4,4,5,.82); backdrop-filter: blur(3px);
   z-index: 500; display:flex; align-items:flex-end; justify-content:center;
@@ -225,7 +229,9 @@ html,body{
 .toggle-row.inline{ justify-content:flex-start; }
 .slider-row input[type=range]{ flex:1; accent-color: var(--gold); }
 .slider-row output{ font-size:12px; color: var(--gold-bright); width:38px; text-align:right; }
-.select-row select{ flex: 0 0 auto; }
+/* width:auto annulla il width:100% della regola generale: dentro un flex
+   in riga il 100% si calcola sul contenitore e sfora. */
+.select-row select{ flex: 0 1 auto; width: auto; max-width: 55%; }
 
 input[type=text], input[type=number], input[type=password], select{
   background: #0c0c10; border: 1px solid rgba(154,160,171,.35); color: var(--text);
