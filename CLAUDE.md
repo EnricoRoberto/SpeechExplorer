@@ -78,6 +78,11 @@ Il collegamento passa per forza da WebSocket: le porte MQTT su TCP (1883,
 tentare, con una spiegazione. Non rimuovere quel controllo: senza, il
 tentativo scade in silenzio e sembra un guasto dell'app.
 
+Il campo «Percorso endpoint» è `/mqtt`, non il protocollo — è un
+fraintendimento ricorrente, quindi un valore con `://` viene respinto con
+una spiegazione anziché corretto d'ufficio. Un percorso senza slash
+iniziale è invece una svista evidente e viene normalizzato in silenzio.
+
 La riconnessione automatica di `mqtt.js` non deve sovrascrivere un errore
 già mostrato, altrimenti l'utente vede solo «Connessione in corso…» a ciclo
 infinito. Esiste anche un watchdog perché un broker che non risponde non
