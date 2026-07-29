@@ -170,6 +170,8 @@ html,body{
   border-radius: 999px; color:#0a0a0a; cursor:pointer; white-space:nowrap;
   text-transform: uppercase;
 }
+/* Sessione conclusa: la trascrizione resta leggibile ma non più modificabile */
+.transcript-list.locked .speaker-badge{ cursor: default; opacity: .8; }
 .word-chip{
   font-size:14px; padding:1px 7px; border-radius:5px; color: var(--text);
   background: rgba(154,160,171,.12); border-bottom: 2px solid transparent;
@@ -251,7 +253,7 @@ input[type=color]{ width:34px; height:34px; padding:0; border:none; border-radiu
 
 .mqtt-grid{ display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px; }
 .mqtt-grid label{ display:flex; flex-direction:column; gap:4px; font-size:11px; color: var(--text-dim); }
-.mqtt-grid label.full{ grid-column: 1 / -1; }
+.mqtt-grid .full{ grid-column: 1 / -1; }
 .mqtt-grid label.toggle-row{ flex-direction:row; align-items:center; }
 
 .mqtt-actions{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px; }

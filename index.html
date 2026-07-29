@@ -147,7 +147,8 @@
 
         <h4>Attivazione invio messaggio</h4>
         <div class="mqtt-grid">
-          <label class="full">Parole chiave (separate da virgola) <input type="text" id="mqttTriggerKeywords" placeholder="es: allarme, conferma, via"></label>
+          <label class="full">Parole chiave (separate da virgola) <input type="text" id="mqttTriggerKeywords" placeholder="es: allarme, conferma, via — oppure *"></label>
+          <p class="hint-text full">Scrivi <code>*</code> per inviare un messaggio per <strong>ogni</strong> parola riconosciuta. Ogni messaggio è un oggetto JSON con parola, categoria, voce e orario.</p>
           <label class="full">Sorgente (voce) <select id="mqttTriggerSource"><option value="any">Qualsiasi sorgente</option></select></label>
         </div>
       </section>

@@ -83,6 +83,16 @@ fraintendimento ricorrente, quindi un valore con `://` viene respinto con
 una spiegazione anziché corretto d'ufficio. Un percorso senza slash
 iniziale è invece una svista evidente e viene normalizzato in silenzio.
 
+`*` fra le parole chiave significa «ogni parola»: `parseTriggerKeywords()`
+lo preserva dalla normalizzazione, che altrimenti lo cancellerebbe come
+qualsiasi carattere non alfanumerico.
+
+Sia «Salva impostazioni» sia «Connetti» passano da
+`readMqttFormIntoSettings()`. Non far leggere il form direttamente a chi
+si collega: chi compila i campi e preme solo «Connetti» resterebbe
+collegato ma senza filtri, quindi senza invii e senza spiegazioni. Per lo
+stesso motivo lo stato riassume sempre cosa verrà inviato.
+
 La riconnessione automatica di `mqtt.js` non deve sovrascrivere un errore
 già mostrato, altrimenti l'utente vede solo «Connessione in corso…» a ciclo
 infinito. Esiste anche un watchdog perché un broker che non risponde non
@@ -99,6 +109,9 @@ browser continueranno a servirlo dalla cache dopo un deploy.
 
 - Le impostazioni di **sessione** (durata, voci rilevate) si resettano a ogni
   avvio; le impostazioni **configurate** (categorie, MQTT) persistono.
+- A sessione conclusa i nomi delle voci non sono più modificabili: la
+  cronologia è già stata archiviata, quindi una rinomina non la
+  raggiungerebbe e mostrerebbe a schermo un dato diverso da quello salvato.
 - La modalità senza limite deve mantenere l'arresto di sicurezza a 2 ore.
 - Il riconoscimento vocale va riavviato automaticamente su `onend`: senza
   questo le sessioni lunghe si interrompono da sole.

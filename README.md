@@ -16,6 +16,14 @@ Web app a tema "agente segreto" per intercettare, trascrivere e classificare in 
 - **Cronologia** salvata automaticamente a fine sessione (localStorage del dispositivo), consultabile e svuotabile dalle impostazioni.
 - **Integrazione MQTT via WebSocket** (libreria `mqtt.js`, CDN gratuita): configura host/porta/path/TLS/credenziali/topic; invia un messaggio quando una parola chiave e/o una specifica voce vengono rilevate. Stato del collegamento sempre visibile nelle impostazioni (● connesso/connessione/errore), con messaggi di errore espliciti invece di attese indefinite.
 
+  Nel campo delle parole chiave, un `*` invia un messaggio per **ogni** parola riconosciuta. Lo stato del collegamento riepiloga sempre cosa verrà inviato (`Connesso — invio per ogni parola`, `— invio per 3 parole chiave`, `— nessun invio: …`), così una regola non configurata si riconosce a colpo d'occhio invece di manifestarsi come silenzio.
+
+  Ogni messaggio è un oggetto JSON:
+
+  ```json
+  { "word": "allarme", "category": "Comandi", "speaker": "Agente X", "timestamp": "2026-07-29T12:34:56.789Z" }
+  ```
+
   > **La porta dev'essere quella WebSocket del broker.** Un browser non può aprire socket TCP, quindi le porte MQTT native (1883 e 8883) non funzionano e l'app le rifiuta spiegando perché. Per `broker.hivemq.com`: porta **8884**, percorso `/mqtt`, TLS attivo. Servendo la pagina in HTTPS, anche le porte WebSocket in chiaro (`ws://`) sono bloccate dal browser.
 - **Schermata unica**: impostazioni e cronologia sono pannelli overlay, non pagine separate.
 
@@ -32,7 +40,7 @@ Web app a tema "agente segreto" per intercettare, trascrivere e classificare in 
 3. Premi **AVVIA ASCOLTO** e concedi il permesso al microfono.
 4. Le parole riconosciute compaiono via via, taggate per voce e categoria.
 5. Tocca il nome di una voce per rinominarla: verrà riusato per i successivi interventi della stessa persona in quella sessione.
-6. Premi **FERMA ASCOLTO** (o attendi lo scadere del tempo): la sessione viene salvata in cronologia.
+6. Premi **FERMA ASCOLTO** (o attendi lo scadere del tempo): la sessione viene salvata in cronologia. Da quel momento i nomi delle voci non sono più modificabili, perché la cronologia è già archiviata.
 7. Configura MQTT e categorie dall'icona ⚙ impostazioni. Ogni nuova sessione riparte sempre con i settaggi di sessione di default (durata, voci); le impostazioni configurate (categorie, MQTT) restano salvate.
 
 ## Hosting gratuito (GitHub Pages)
