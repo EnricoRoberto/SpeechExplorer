@@ -22,6 +22,12 @@
     noiseSuppression: true,
     micSensitivity: 15,
     lang: 'it-IT',
+    audio: {
+      deviceId: '',        // '' = microfono predefinito di sistema
+      inputGain: 1,        // moltiplicatore 1×–10× applicato prima dell'analisi
+      monitorEnabled: false,
+      monitorVolume: 50
+    },
     categories: [
       { id: 'numeri', name: 'Numeri', color: '#cfa650', keywords: ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove', 'dieci'] },
       { id: 'comandi', name: 'Comandi', color: '#c81c37', keywords: ['avvia', 'ferma', 'stop', 'vai', 'apri', 'chiudi', 'conferma', 'annulla', 'attenzione', 'allarme'] },
@@ -66,6 +72,11 @@
       audioCtx: null,
       analyser: null,
       micStream: null,
+      inputGainNode: null,
+      monitorGainNode: null,
+      recogDestination: null,
+      feedbackHotSince: 0,
+      feedbackTripped: false,
       pitchBuffer: [], // {pitch, energy, t}
       speakers: [], // {id,name,color,pitchAvg,energyAvg,count}
       lastSpeaker: null,
@@ -87,7 +98,8 @@
       const parsed = JSON.parse(raw);
       return Object.assign(clone(DEFAULT_SETTINGS), parsed, {
         categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : clone(DEFAULT_SETTINGS.categories),
-        mqtt: Object.assign(clone(DEFAULT_SETTINGS.mqtt), parsed.mqtt || {})
+        mqtt: Object.assign(clone(DEFAULT_SETTINGS.mqtt), parsed.mqtt || {}),
+        audio: Object.assign(clone(DEFAULT_SETTINGS.audio), parsed.audio || {})
       });
     } catch (e) {
       return clone(DEFAULT_SETTINGS);
@@ -133,6 +145,10 @@
     setMicSensitivity: $('setMicSensitivity'),
     setMicSensitivityOut: $('setMicSensitivityOut'),
     setLang: $('setLang'),
+    setAudioDevice: $('setAudioDevice'), btnRefreshDevices: $('btnRefreshDevices'), deviceHint: $('deviceHint'),
+    setInputGain: $('setInputGain'), setInputGainOut: $('setInputGainOut'),
+    setMonitorEnabled: $('setMonitorEnabled'),
+    setMonitorVolume: $('setMonitorVolume'), setMonitorVolumeOut: $('setMonitorVolumeOut'),
     mqttHost: $('mqttHost'), mqttPort: $('mqttPort'), mqttPath: $('mqttPath'), mqttTls: $('mqttTls'),
     mqttUser: $('mqttUser'), mqttPass: $('mqttPass'), mqttTopic: $('mqttTopic'),
     btnMqttConnect: $('btnMqttConnect'), btnMqttDisconnect: $('btnMqttDisconnect'), mqttStatus: $('mqttStatus'),
@@ -173,6 +189,13 @@
     el.setMicSensitivityOut.textContent = settings.micSensitivity + '%';
     el.setLang.value = settings.lang;
 
+    el.setInputGain.value = settings.audio.inputGain;
+    el.setInputGainOut.textContent = Number(settings.audio.inputGain).toFixed(1) + '×';
+    el.setMonitorEnabled.checked = settings.audio.monitorEnabled;
+    el.setMonitorVolume.value = settings.audio.monitorVolume;
+    el.setMonitorVolumeOut.textContent = settings.audio.monitorVolume + '%';
+    populateDeviceSelect();
+
     el.categoryList.innerHTML = '';
     settings.categories.forEach((cat) => addCategoryRow(cat));
 
@@ -210,10 +233,94 @@
     el.setMicSensitivityOut.textContent = el.setMicSensitivity.value + '%';
   });
 
+  /* ------------------------------------------------------------------
+     Sorgente audio: enumerazione dispositivi e amplificazione
+     ------------------------------------------------------------------ */
+  let knownInputDevices = [];
+
+  // I comandi audio agiscono in tempo reale mentre li muovi: senza riscontro
+  // immediato regolare amplificazione e volume sarebbe alla cieca. «Salva
+  // impostazioni» resta ciò che li rende permanenti.
+  el.setInputGain.addEventListener('input', () => {
+    const g = parseFloat(el.setInputGain.value);
+    el.setInputGainOut.textContent = g.toFixed(1) + '×';
+    settings.audio.inputGain = g;
+    if (session.inputGainNode) session.inputGainNode.gain.value = g;
+  });
+
+  el.setMonitorVolume.addEventListener('input', () => {
+    el.setMonitorVolumeOut.textContent = el.setMonitorVolume.value + '%';
+    settings.audio.monitorVolume = parseInt(el.setMonitorVolume.value, 10);
+    applyMonitorVolume();
+  });
+
+  el.setMonitorEnabled.addEventListener('change', () => {
+    settings.audio.monitorEnabled = el.setMonitorEnabled.checked;
+    // Un nuovo tentativo di ascolto azzera il blocco anti-innesco.
+    session.feedbackTripped = false;
+    applyMonitorVolume();
+  });
+
+  el.btnRefreshDevices.addEventListener('click', async () => {
+    el.deviceHint.textContent = 'Rilevamento in corso…';
+    try {
+      // Senza un permesso microfono gia concesso i dispositivi risultano
+      // anonimi: chiediamolo qui, cosi l'elenco mostra i nomi reali.
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((t) => t.stop());
+    } catch (e) {
+      el.deviceHint.textContent = 'Permesso microfono negato: impossibile elencare i dispositivi.';
+      return;
+    }
+    await refreshDeviceList();
+  });
+
+  async function refreshDeviceList() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      el.deviceHint.textContent = 'Questo browser non permette di scegliere la sorgente audio.';
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      knownInputDevices = devices.filter((d) => d.kind === 'audioinput');
+      populateDeviceSelect();
+      const named = knownInputDevices.filter((d) => d.label).length;
+      el.deviceHint.textContent = knownInputDevices.length
+        ? knownInputDevices.length + ' sorgenti rilevate' + (named ? '' : ' (nomi non disponibili finché non concedi il microfono)')
+        : 'Nessuna sorgente audio rilevata.';
+    } catch (e) {
+      el.deviceHint.textContent = 'Rilevamento non riuscito: ' + e.message;
+    }
+  }
+
+  function populateDeviceSelect() {
+    const sel = el.setAudioDevice;
+    const wanted = settings.audio.deviceId;
+    sel.innerHTML = '<option value="">Predefinito di sistema</option>';
+    knownInputDevices.forEach((d, i) => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || ('Sorgente ' + (i + 1));
+      sel.appendChild(opt);
+    });
+    // Se il dispositivo salvato non e piu collegato lasciamo selezionato il
+    // predefinito, ma non cancelliamo la preferenza: potrebbe tornare.
+    sel.value = Array.from(sel.options).some((o) => o.value === wanted) ? wanted : '';
+  }
+
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => { refreshDeviceList(); });
+  }
+
   el.btnSaveSettings.addEventListener('click', () => {
     settings.noiseSuppression = el.setNoiseSuppression.checked;
     settings.micSensitivity = parseInt(el.setMicSensitivity.value, 10);
     settings.lang = el.setLang.value;
+
+    settings.audio.deviceId = el.setAudioDevice.value;
+    settings.audio.inputGain = parseFloat(el.setInputGain.value);
+    settings.audio.monitorEnabled = el.setMonitorEnabled.checked;
+    settings.audio.monitorVolume = parseInt(el.setMonitorVolume.value, 10);
 
     settings.categories = Array.from(el.categoryList.querySelectorAll('.category-row')).map((row) => ({
       id: row.dataset.id || uid(),
@@ -334,6 +441,90 @@
   }
 
   /* ------------------------------------------------------------------
+     Catena audio: amplificazione, ascolto in altoparlante, anti-innesco
+
+     Grafo:
+       microfono → gain (amplificazione) → compressore (limitatore)
+                     ├→ analyser            (livello + diarizzazione)
+                     ├→ destinazione MediaStream → riconoscimento vocale
+                     └→ gain di ascolto → altoparlante   (solo se attivo)
+     ------------------------------------------------------------------ */
+
+  // L'ascolto in altoparlante ha senso solo con una sorgente esterna: con il
+  // microfono interno il fischio da innesco e immediato e inevitabile.
+  function monitoringAllowed() {
+    return !!settings.audio.deviceId;
+  }
+
+  // Legge da settings, non dal form: i campi del form vengono popolati solo
+  // all'apertura del pannello, quindi affidarsi a quelli lascerebbe muto
+  // l'ascolto di chi avvia una sessione senza aprire le impostazioni.
+  function applyMonitorVolume() {
+    if (!session.monitorGainNode) return;
+    const on = settings.audio.monitorEnabled && monitoringAllowed() && !session.feedbackTripped;
+    session.monitorGainNode.gain.value = on ? (settings.audio.monitorVolume / 100) : 0;
+  }
+
+  function buildAudioGraph(stream) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const source = ctx.createMediaStreamSource(stream);
+
+    const inputGain = ctx.createGain();
+    inputGain.gain.value = settings.audio.inputGain;
+
+    // Limitatore: impedisce che l'amplificazione saturi e contiene il
+    // volume in caso di innesco acustico.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+
+    source.connect(inputGain);
+    inputGain.connect(limiter);
+    limiter.connect(analyser);
+
+    // Traccia amplificata da passare al riconoscimento vocale.
+    const recogDest = ctx.createMediaStreamDestination();
+    limiter.connect(recogDest);
+
+    const monitorGain = ctx.createGain();
+    monitorGain.gain.value = 0; // si alza solo se l'ascolto e consentito e attivo
+    limiter.connect(monitorGain);
+    monitorGain.connect(ctx.destination);
+
+    session.audioCtx = ctx;
+    session.analyser = analyser;
+    session.inputGainNode = inputGain;
+    session.monitorGainNode = monitorGain;
+    session.recogDestination = recogDest;
+
+    applyMonitorVolume();
+  }
+
+  // Se il livello resta al massimo per oltre un secondo e mezzo con l'ascolto
+  // attivo, quasi certamente e partito un innesco: tagliamo l'audio.
+  function checkFeedback(rms) {
+    if (session.feedbackTripped || !session.monitorGainNode) return;
+    if (session.monitorGainNode.gain.value <= 0) { session.feedbackHotSince = 0; return; }
+    if (rms > 0.4) {
+      if (!session.feedbackHotSince) session.feedbackHotSince = Date.now();
+      else if (Date.now() - session.feedbackHotSince > 1500) {
+        session.feedbackTripped = true;
+        session.monitorGainNode.gain.value = 0;
+        el.recStatus.textContent = 'Ascolto interrotto: innesco acustico';
+      }
+    } else {
+      session.feedbackHotSince = 0;
+    }
+  }
+
+  /* ------------------------------------------------------------------
      Classificazione parole per categoria
      ------------------------------------------------------------------ */
   function classifyWord(word) {
@@ -381,6 +572,7 @@
     const { freq, rms } = autoCorrelatePitch(buf, session.audioCtx.sampleRate);
     const micLevelPct = Math.min(100, Math.round(rms * 400));
     el.micLevel.style.width = micLevelPct + '%';
+    checkFeedback(rms);
     const gateThreshold = settings.micSensitivity / 1000; // 0-100 -> 0-0.1 rms gate
     if (freq > 0 && rms > gateThreshold) {
       session.pitchBuffer.push({ pitch: freq, energy: rms, t: Date.now() });
@@ -501,12 +693,25 @@
         session.restartGuard = true;
         setTimeout(() => {
           session.restartGuard = false;
-          if (session.active) { try { rec.start(); } catch (e) { /* già avviato */ } }
+          if (session.active) startRecognition(rec);
         }, 250);
       }
     };
 
     return rec;
+  }
+
+  // Chrome recente accetta una MediaStreamTrack come argomento di start():
+  // cosi il riconoscimento lavora sulla sorgente scelta e amplificata invece
+  // che sul microfono predefinito. I browser che non lo supportano ignorano
+  // l'argomento e usano comunque il microfono di sistema — non esiste un modo
+  // affidabile per rilevare in anticipo il supporto, quindi proviamo e basta.
+  function startRecognition(rec) {
+    const track = session.recogDestination && session.recogDestination.stream.getAudioTracks()[0];
+    if (track && track.readyState === 'live') {
+      try { rec.start(track); return; } catch (e) { /* argomento rifiutato */ }
+    }
+    try { rec.start(); } catch (e) { /* già avviato */ }
   }
 
   function processFinalTranscript(transcript) {
@@ -580,29 +785,39 @@
     el.emptyHint.textContent = 'In ascolto… le parole classificate appariranno qui.';
     el.interimLine.hidden = true;
 
+    const baseAudio = {
+      echoCancellation: settings.noiseSuppression,
+      noiseSuppression: settings.noiseSuppression,
+      autoGainControl: settings.noiseSuppression
+    };
+    let usedFallbackDevice = false;
     try {
-      session.micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: settings.noiseSuppression,
-          noiseSuppression: settings.noiseSuppression,
-          autoGainControl: settings.noiseSuppression
-        }
-      });
+      const wanted = settings.audio.deviceId;
+      try {
+        session.micStream = await navigator.mediaDevices.getUserMedia({
+          audio: wanted ? Object.assign({ deviceId: { exact: wanted } }, baseAudio) : baseAudio
+        });
+      } catch (e) {
+        // Il dispositivo salvato puo essere stato scollegato: ripieghiamo sul
+        // predefinito invece di lasciare la sessione senza audio.
+        if (!wanted) throw e;
+        usedFallbackDevice = true;
+        session.micStream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+      }
     } catch (e) {
       alert('Accesso al microfono negato o non disponibile.');
       return;
     }
 
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    session.audioCtx = new AudioCtx();
-    session.analyser = session.audioCtx.createAnalyser();
-    session.analyser.fftSize = 2048;
-    const source = session.audioCtx.createMediaStreamSource(session.micStream);
-    source.connect(session.analyser);
+    buildAudioGraph(session.micStream);
     session.pitchSampleHandle = setInterval(samplePitchTick, 100);
 
     session.recognition = createRecognition();
-    try { session.recognition.start(); } catch (e) { /* noop */ }
+    startRecognition(session.recognition);
+
+    if (usedFallbackDevice) {
+      el.recStatus.textContent = 'Sorgente scelta non disponibile: uso il microfono predefinito';
+    }
 
     session.timerHandle = setInterval(tickTimer, 1000);
 
@@ -641,7 +856,11 @@
     if (session.timerHandle) clearInterval(session.timerHandle);
     if (session.pitchSampleHandle) clearInterval(session.pitchSampleHandle);
     if (session.recognition) { try { session.recognition.stop(); } catch (e) { /* noop */ } }
+    // Azzeriamo l'ascolto prima di chiudere il contesto, per evitare il
+    // "clic" secco dell'interruzione improvvisa sull'altoparlante.
+    if (session.monitorGainNode) session.monitorGainNode.gain.value = 0;
     if (session.micStream) session.micStream.getTracks().forEach((t) => t.stop());
+    if (session.recogDestination) session.recogDestination.stream.getTracks().forEach((t) => t.stop());
     if (session.audioCtx) { try { session.audioCtx.close(); } catch (e) { /* noop */ } }
 
     el.btnStart.hidden = false;

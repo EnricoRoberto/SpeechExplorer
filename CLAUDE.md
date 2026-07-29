@@ -50,6 +50,34 @@ Due chiavi in `localStorage`, entrambe versionate nel nome:
 Se cambi la forma dei dati salvati, incrementa il suffisso della chiave per non
 rompere i dati esistenti sui dispositivi.
 
+## Catena audio
+
+`buildAudioGraph()` costruisce sempre questo grafo:
+
+```
+microfono → gain (amplificazione) → compressore (limitatore)
+              ├→ analyser                    livello + diarizzazione
+              ├→ MediaStreamDestination →    traccia per il riconoscimento
+              └→ gain di ascolto → altoparlante
+```
+
+Il limitatore non è decorativo: senza, l'amplificazione fino a 10× satura e
+un eventuale innesco acustico arriva a volume pieno.
+
+`startRecognition()` prova `rec.start(track)` e ripiega su `rec.start()` se
+l'argomento viene rifiutato. Non tentare di sostituirlo con una feature
+detection: non ne esiste una affidabile per questo parametro.
+
+L'ascolto in altoparlante è consentito solo con `settings.audio.deviceId`
+valorizzato — col microfono interno l'innesco è immediato e certo.
+
+## Asset e cache
+
+`index.html` referenzia CSS e JS con `?v=dev`; il workflow sostituisce il
+segnaposto con lo SHA del commit prima di pubblicare. Se aggiungi un nuovo
+file statico referenziato dall'HTML, dagli lo stesso `?v=dev`, altrimenti i
+browser continueranno a servirlo dalla cache dopo un deploy.
+
 ## Comportamenti da non rompere
 
 - Le impostazioni di **sessione** (durata, voci rilevate) si resettano a ogni
@@ -57,6 +85,10 @@ rompere i dati esistenti sui dispositivi.
 - La modalità senza limite deve mantenere l'arresto di sicurezza a 2 ore.
 - Il riconoscimento vocale va riavviato automaticamente su `onend`: senza
   questo le sessioni lunghe si interrompono da sole.
+- I comandi audio (amplificazione, ascolto, volume) scrivono in `settings`
+  mentre li si muove, per dare riscontro immediato. Le funzioni che li
+  applicano devono leggere da `settings`, mai dai campi del form: quelli
+  vengono popolati solo all'apertura del pannello impostazioni.
 
 ## Verifica
 

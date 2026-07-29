@@ -8,6 +8,9 @@ Web app a tema "agente segreto" per intercettare, trascrivere e classificare in 
 - **Classificazione parole per categoria/parola chiave**, configurabile nelle impostazioni (categorie e liste di parole personalizzabili, con colore).
 - **Riconoscimento del parlante (diarizzazione euristica)**: analizza tono e intensità della voce per distinguere persone diverse e le raggruppa sotto un tag "Voce N", rinominabile toccando il tag — da quel momento il nome scelto viene riusato per la stessa voce. È un'euristica gratuita basata su pitch/energia, non un riconoscimento biometrico: è indicativa, non garantita al 100%.
 - **Filtro rumore ambientale**: due sole impostazioni (riduzione rumore automatica del browser + soglia di sensibilità).
+- **Sorgente audio selezionabile**, incluso un microfono USB: l'elenco si popola con «Rileva dispositivi». Se il dispositivo scelto viene scollegato, la sessione riparte sul microfono predefinito invece di restare muta.
+- **Amplificazione 1×–10×** per captare voci lontane, applicata prima dell'analisi e protetta da un limitatore che evita la saturazione.
+- **Ascolto in altoparlante** della voce captata, disponibile solo quando è selezionata una sorgente diversa dal predefinito (col microfono interno il fischio da innesco sarebbe immediato). Un controllo automatico taglia l'audio se rileva un innesco acustico.
 - **Durata sessione**: 5/10/15/20 minuti selezionabili, oppure modalità "senza limite" con arresto automatico di sicurezza dopo 2 ore.
 - **Lista risultati in tempo reale**, scorrevole, con badge parlante/categoria/esito pubblicazione MQTT.
 - **Cronologia** salvata automaticamente a fine sessione (localStorage del dispositivo), consultabile e svuotabile dalle impostazioni.
@@ -43,5 +46,7 @@ L'app sarà raggiungibile su `https://<utente>.github.io/<repo>/`.
 ## Limiti noti (per restare 100% gratuito)
 
 - La diarizzazione è euristica (pitch/energia), non un riconoscimento biometrico: voci molto simili tra loro possono essere confuse; usa il tag manuale per correggere.
+- Indirizzare il riconoscimento vocale sulla sorgente scelta richiede il parametro `audioTrack` di `SpeechRecognition.start()`, supportato dalle versioni recenti di Chrome. Non esiste un modo affidabile per rilevarne il supporto in anticipo, quindi l'app prova sempre a usarlo e ripiega in silenzio sul microfono di sistema quando viene rifiutato. Sui browser che non lo supportano, la scelta della sorgente e l'amplificazione restano attive per livello, diarizzazione e ascolto in altoparlante, ma la trascrizione userà il microfono predefinito: in quel caso imposta il microfono USB come predefinito a livello di sistema Android.
+- L'ascolto in altoparlante con un microfono molto sensibile può comunque innescare: tieni il volume basso o usa delle cuffie.
 - Il riconoscimento vocale dipende dal motore integrato nel browser (qualità e lingue supportate variano).
 - Il broker MQTT pubblico di default (se non ne configuri uno tuo) è solo per test: i messaggi non sono privati.

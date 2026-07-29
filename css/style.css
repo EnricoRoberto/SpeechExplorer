@@ -221,6 +221,10 @@ html,body{
 .settings-section h3{ font-size:12px; letter-spacing:1.5px; color: var(--red-bright); text-transform:uppercase; margin: 0 0 10px; }
 .settings-section h4{ font-size:11px; letter-spacing:1px; color: var(--silver); text-transform:uppercase; margin: 14px 0 8px; }
 .hint-text{ font-size:11px; color: var(--text-dim); margin: -4px 0 10px; }
+.warn-text{ color: #e0b23c; }
+.select-row.stacked{ flex-direction: column; align-items: stretch; gap:6px; margin-bottom:6px; }
+.select-row.stacked select{ max-width: none; width: 100%; }
+#btnRefreshDevices{ margin-bottom: 14px; }
 
 .toggle-row, .slider-row, .select-row{
   display:flex; align-items:center; justify-content:space-between; gap:10px;
