@@ -331,7 +331,7 @@
 
     settings.mqtt.host = el.mqttHost.value.trim() || DEFAULT_SETTINGS.mqtt.host;
     settings.mqtt.port = parseInt(el.mqttPort.value, 10) || DEFAULT_SETTINGS.mqtt.port;
-    settings.mqtt.path = el.mqttPath.value.trim() || DEFAULT_SETTINGS.mqtt.path;
+    settings.mqtt.path = normalizeMqttPath(el.mqttPath.value);
     settings.mqtt.tls = el.mqttTls.checked;
     settings.mqtt.username = el.mqttUser.value;
     settings.mqtt.password = el.mqttPass.value;
@@ -373,7 +373,22 @@
   // non sono raggiungibili e il tentativo scadrebbe senza spiegazioni.
   const MQTT_TCP_PORTS = { 1883: 'MQTT su TCP in chiaro', 8883: 'MQTT su TCP con TLS' };
 
+  // «mqtt» invece di «/mqtt» è una svista evidente: la correggiamo in silenzio.
+  // Un valore con protocollo passa intatto, perché va spiegato, non aggiustato.
+  function normalizeMqttPath(raw) {
+    const v = (raw || '').trim();
+    if (!v) return DEFAULT_SETTINGS.mqtt.path;
+    if (/:\/\//.test(v)) return v;
+    return v.charAt(0) === '/' ? v : '/' + v;
+  }
+
+  // Il campo «Percorso» è l'endpoint sul server (/mqtt), non il protocollo:
+  // è un fraintendimento facile, quindi lo intercettiamo esplicitamente.
   function describeMqttMisconfiguration(cfg) {
+    if (/:\/\//.test(cfg.path)) {
+      return 'il campo Percorso contiene «' + cfg.path + '», ma non è il protocollo: quello si sceglie con la casella TLS. '
+        + 'Qui va l\'endpoint WebSocket del broker — per broker.hivemq.com: /mqtt';
+    }
     if (MQTT_TCP_PORTS[cfg.port]) {
       return 'la porta ' + cfg.port + ' è ' + MQTT_TCP_PORTS[cfg.port] + ', che un browser non può usare. '
         + 'Serve una porta WebSocket — per broker.hivemq.com: 8884 con TLS e percorso /mqtt.';
@@ -389,11 +404,12 @@
     const cfg = {
       host: el.mqttHost.value.trim() || DEFAULT_SETTINGS.mqtt.host,
       port: parseInt(el.mqttPort.value, 10) || DEFAULT_SETTINGS.mqtt.port,
-      path: el.mqttPath.value.trim() || DEFAULT_SETTINGS.mqtt.path,
+      path: normalizeMqttPath(el.mqttPath.value),
       tls: el.mqttTls.checked,
       username: el.mqttUser.value,
       password: el.mqttPass.value
     };
+    el.mqttPath.value = cfg.path; // mostra il percorso effettivamente usato
     const problem = describeMqttMisconfiguration(cfg);
     if (problem) { setMqttStatus('error', problem); return; }
     connectMqtt(cfg);
