@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>SpeechExplorer — Dossier Vocale</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="scanline" aria-hidden="true"></div>
+
+<div class="app">
+
+  <header class="app-header">
+    <div class="gun-barrel" id="gunBarrel" aria-hidden="true"><span></span></div>
+    <h1 class="logo">SPEECH<span>EXPLORER</span><small>agenzia intercettazioni // classificato</small></h1>
+    <div class="header-actions">
+      <button id="btnHistory" class="icon-btn" title="Cronologia" aria-label="Cronologia">🗂</button>
+      <button id="btnSettings" class="icon-btn" title="Impostazioni" aria-label="Impostazioni">⚙</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <section class="control-panel">
+      <div class="duration-select" id="durationSelect">
+        <button type="button" class="chip" data-mins="5">5 min</button>
+        <button type="button" class="chip active" data-mins="10">10 min</button>
+        <button type="button" class="chip" data-mins="15">15 min</button>
+        <button type="button" class="chip" data-mins="20">20 min</button>
+        <button type="button" class="chip chip-unlimited" data-mins="0">∞ senza limite (max 2h)</button>
+      </div>
+
+      <div class="action-row">
+        <button id="btnStart" class="btn-primary">▶ AVVIA ASCOLTO</button>
+        <button id="btnStop" class="btn-danger" hidden>■ FERMA ASCOLTO</button>
+      </div>
+
+      <div class="status-row">
+        <span class="timer" id="timerDisplay">00:00</span>
+        <span class="mic-level" id="micLevel" title="Livello microfono"><i></i></span>
+        <span class="rec-status" id="recStatus">In attesa di ordini</span>
+      </div>
+    </section>
+
+    <section class="transcript-wrap">
+      <div class="transcript-list" id="transcriptList" aria-live="polite">
+        <p class="empty-hint" id="emptyHint">Premi «AVVIA ASCOLTO» per iniziare l'intercettazione. Ogni voce verrà identificata, classificata e archiviata nel dossier.</p>
+      </div>
+      <p class="interim-line" id="interimLine" hidden></p>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <span>SESSIONE ISOLATA · NESSUN DATO LASCIA QUESTO DISPOSITIVO (SALVO MQTT CONFIGURATO)</span>
+  </footer>
+</div>
+
+<!-- ===================== SETTINGS OVERLAY ===================== -->
+<div class="overlay" id="settingsOverlay" hidden>
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2>Impostazioni</h2>
+      <button class="icon-btn close-btn" data-close="settingsOverlay" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="overlay-body">
+
+      <section class="settings-section">
+        <h3>Microfono &amp; rumore</h3>
+        <label class="toggle-row">
+          <span>Riduzione rumore ambientale (eco/gain automatico)</span>
+          <input type="checkbox" id="setNoiseSuppression" checked>
+        </label>
+        <label class="slider-row">
+          <span>Soglia sensibilità (ignora suoni sotto soglia)</span>
+          <input type="range" id="setMicSensitivity" min="0" max="100" value="15">
+          <output id="setMicSensitivityOut">15%</output>
+        </label>
+        <label class="select-row">
+          <span>Lingua di ascolto</span>
+          <select id="setLang">
+            <option value="it-IT" selected>Italiano</option>
+            <option value="en-US">Inglese (US)</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>Categorie parole chiave</h3>
+        <p class="hint-text">Ogni parola pronunciata viene confrontata con queste liste per assegnarle una tipologia.</p>
+        <div id="categoryList" class="category-list"></div>
+        <button type="button" id="btnAddCategory" class="btn-secondary">+ Aggiungi categoria</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>Broker MQTT</h3>
+        <p class="hint-text">Collegamento via WebSocket. Un broker pubblico è impostato di default solo per test — non inviare dati sensibili.</p>
+        <div class="mqtt-grid">
+          <label>Host <input type="text" id="mqttHost" placeholder="broker.hivemq.com"></label>
+          <label>Porta <input type="number" id="mqttPort" placeholder="8884"></label>
+          <label>Percorso <input type="text" id="mqttPath" placeholder="/mqtt"></label>
+          <label class="toggle-row inline"><span>TLS (wss)</span><input type="checkbox" id="mqttTls" checked></label>
+          <label>Utente <input type="text" id="mqttUser" placeholder="(opzionale)"></label>
+          <label>Password <input type="password" id="mqttPass" placeholder="(opzionale)"></label>
+          <label class="full">Topic <input type="text" id="mqttTopic" placeholder="speechexplorer/eventi"></label>
+        </div>
+        <div class="mqtt-actions">
+          <button type="button" id="btnMqttConnect" class="btn-secondary">Connetti</button>
+          <button type="button" id="btnMqttDisconnect" class="btn-secondary" hidden>Disconnetti</button>
+          <span class="mqtt-status" id="mqttStatus"><i class="dot dot-off"></i> Non connesso</span>
+        </div>
+
+        <h4>Attivazione invio messaggio</h4>
+        <div class="mqtt-grid">
+          <label class="full">Parole chiave (separate da virgola) <input type="text" id="mqttTriggerKeywords" placeholder="es: allarme, conferma, via"></label>
+          <label class="full">Sorgente (voce) <select id="mqttTriggerSource"><option value="any">Qualsiasi sorgente</option></select></label>
+        </div>
+      </section>
+
+      <div class="overlay-actions">
+        <button type="button" id="btnSaveSettings" class="btn-primary">Salva impostazioni</button>
+        <button type="button" id="btnResetSettings" class="btn-secondary">Ripristina default</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== HISTORY OVERLAY ===================== -->
+<div class="overlay" id="historyOverlay" hidden>
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2>Dossier &amp; Cronologia</h2>
+      <button class="icon-btn close-btn" data-close="historyOverlay" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="overlay-body">
+      <div id="historyList" class="history-list"></div>
+      <div class="overlay-actions">
+        <button type="button" id="btnClearHistory" class="btn-danger">Svuota cronologia</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<template id="categoryRowTpl">
+  <div class="category-row" data-id="">
+    <input type="color" class="cat-color" value="#c9a24b">
+    <input type="text" class="cat-name" placeholder="Nome categoria">
+    <input type="text" class="cat-keywords" placeholder="parole, separate, da, virgola">
+    <button type="button" class="icon-btn cat-remove" title="Rimuovi">✕</button>
+  </div>
+</template>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

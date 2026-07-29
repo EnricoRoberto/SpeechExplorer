@@ -1,2 +1,47 @@
 # SpeechExplorer
-riconosce voci, cataloga parole, individua parole chiave
+
+Web app a tema "agente segreto" per intercettare, trascrivere e classificare in tempo reale ciò che viene detto al microfono, distinguendo chi parla. Funziona interamente nel browser: nessun server, nessuna chiave API a pagamento, nessun dato inviato altrove (a meno che tu configuri un broker MQTT).
+
+## Funzionalità
+
+- **Riconoscimento vocale continuo** tramite Web Speech API del browser (gratuita, nessuna chiave richiesta).
+- **Classificazione parole per categoria/parola chiave**, configurabile nelle impostazioni (categorie e liste di parole personalizzabili, con colore).
+- **Riconoscimento del parlante (diarizzazione euristica)**: analizza tono e intensità della voce per distinguere persone diverse e le raggruppa sotto un tag "Voce N", rinominabile toccando il tag — da quel momento il nome scelto viene riusato per la stessa voce. È un'euristica gratuita basata su pitch/energia, non un riconoscimento biometrico: è indicativa, non garantita al 100%.
+- **Filtro rumore ambientale**: due sole impostazioni (riduzione rumore automatica del browser + soglia di sensibilità).
+- **Durata sessione**: 5/10/15/20 minuti selezionabili, oppure modalità "senza limite" con arresto automatico di sicurezza dopo 2 ore.
+- **Lista risultati in tempo reale**, scorrevole, con badge parlante/categoria/esito pubblicazione MQTT.
+- **Cronologia** salvata automaticamente a fine sessione (localStorage del dispositivo), consultabile e svuotabile dalle impostazioni.
+- **Integrazione MQTT via WebSocket** (libreria `mqtt.js`, CDN gratuita): configura host/porta/path/TLS/credenziali/topic; invia un messaggio quando una parola chiave e/o una specifica voce vengono rilevate. Stato del collegamento sempre visibile nelle impostazioni (● connesso/connessione/errore).
+- **Schermata unica**: impostazioni e cronologia sono pannelli overlay, non pagine separate.
+
+## Requisiti tecnici
+
+- Browser con supporto **Web Speech API** (`SpeechRecognition`/`webkitSpeechRecognition`): consigliato **Google Chrome** su Android o desktop. Safari/iOS ha supporto parziale o assente.
+- Connessione **HTTPS** (richiesta dal browser per l'accesso al microfono) — soddisfatta automaticamente da GitHub Pages.
+- Permesso di accesso al microfono concesso dall'utente.
+
+## Uso
+
+1. Apri la pagina pubblicata su un qualsiasi smartphone (vedi sotto per l'URL).
+2. Scegli la durata dell'ascolto (default 10 min) o "senza limite".
+3. Premi **AVVIA ASCOLTO** e concedi il permesso al microfono.
+4. Le parole riconosciute compaiono via via, taggate per voce e categoria.
+5. Tocca il nome di una voce per rinominarla: verrà riusato per i successivi interventi della stessa persona in quella sessione.
+6. Premi **FERMA ASCOLTO** (o attendi lo scadere del tempo): la sessione viene salvata in cronologia.
+7. Configura MQTT e categorie dall'icona ⚙ impostazioni. Ogni nuova sessione riparte sempre con i settaggi di sessione di default (durata, voci); le impostazioni configurate (categorie, MQTT) restano salvate.
+
+## Hosting gratuito (GitHub Pages)
+
+Il repository include un workflow (`.github/workflows/deploy-pages.yml`) che pubblica automaticamente il contenuto su GitHub Pages ad ogni push sul branch `main`. Se la pubblicazione non parte da sola:
+
+1. Vai su **Settings → Pages** del repository.
+2. In "Build and deployment" imposta **Source: GitHub Actions**.
+3. Rilancia il workflow da **Actions** se necessario.
+
+L'app sarà raggiungibile su `https://<utente>.github.io/<repo>/`.
+
+## Limiti noti (per restare 100% gratuito)
+
+- La diarizzazione è euristica (pitch/energia), non un riconoscimento biometrico: voci molto simili tra loro possono essere confuse; usa il tag manuale per correggere.
+- Il riconoscimento vocale dipende dal motore integrato nel browser (qualità e lingue supportate variano).
+- Il broker MQTT pubblico di default (se non ne configuri uno tuo) è solo per test: i messaggi non sono privati.
