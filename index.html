@@ -72,6 +72,22 @@
 
       <section class="settings-section">
         <h3>Microfono &amp; rumore</h3>
+        <label class="select-row stacked">
+          <span>Sorgente audio</span>
+          <select id="setAudioDevice">
+            <option value="">Predefinito di sistema</option>
+          </select>
+        </label>
+        <p class="hint-text" id="deviceHint">Collega il microfono USB e premi «Rileva dispositivi» per vederlo in elenco.</p>
+        <button type="button" id="btnRefreshDevices" class="btn-secondary">Rileva dispositivi</button>
+
+        <label class="slider-row">
+          <span>Amplificazione (per voci lontane)</span>
+          <input type="range" id="setInputGain" min="1" max="10" step="0.5" value="1">
+          <output id="setInputGainOut">1.0×</output>
+        </label>
+        <p class="hint-text">Amplifica il segnale prima dell'analisi. Valori alti alzano anche il rumore di fondo.</p>
+
         <label class="toggle-row">
           <span>Riduzione rumore ambientale (eco/gain automatico)</span>
           <input type="checkbox" id="setNoiseSuppression" checked>
@@ -88,6 +104,20 @@
             <option value="en-US">Inglese (US)</option>
           </select>
         </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>Ascolto in altoparlante</h3>
+        <label class="toggle-row">
+          <span>Riproduci la voce captata sull'altoparlante</span>
+          <input type="checkbox" id="setMonitorEnabled">
+        </label>
+        <label class="slider-row">
+          <span>Volume di ascolto</span>
+          <input type="range" id="setMonitorVolume" min="0" max="100" value="50">
+          <output id="setMonitorVolumeOut">50%</output>
+        </label>
+        <p class="hint-text warn-text">Disponibile solo con una sorgente audio diversa dal predefinito: riprodurre il microfono interno sull'altoparlante genera un fischio immediato. Anche con microfono USB, usa un volume basso o delle cuffie. Un limitatore automatico interviene se rileva innesco.</p>
       </section>
 
       <section class="settings-section">
