@@ -329,15 +329,7 @@
       keywords: row.querySelector('.cat-keywords').value.split(',').map((s) => normalizeWord(s.trim())).filter(Boolean)
     }));
 
-    settings.mqtt.host = el.mqttHost.value.trim() || DEFAULT_SETTINGS.mqtt.host;
-    settings.mqtt.port = parseInt(el.mqttPort.value, 10) || DEFAULT_SETTINGS.mqtt.port;
-    settings.mqtt.path = normalizeMqttPath(el.mqttPath.value);
-    settings.mqtt.tls = el.mqttTls.checked;
-    settings.mqtt.username = el.mqttUser.value;
-    settings.mqtt.password = el.mqttPass.value;
-    settings.mqtt.topic = el.mqttTopic.value.trim() || DEFAULT_SETTINGS.mqtt.topic;
-    settings.mqtt.triggerKeywords = el.mqttTriggerKeywords.value.split(',').map((s) => normalizeWord(s.trim())).filter(Boolean);
-    settings.mqtt.triggerSource = el.mqttTriggerSource.value;
+    readMqttFormIntoSettings();
 
     saveSettings();
     el.settingsOverlay.hidden = true;
@@ -361,7 +353,12 @@
 
   function updateMqttStatusUI() {
     const dotClass = { off: 'dot-off', connecting: 'dot-connecting', on: 'dot-on', error: 'dot-error' }[mqttState.status] || 'dot-off';
-    const label = { off: 'Non connesso', connecting: 'Connessione in corso…', on: 'Connesso', error: 'Errore: ' + mqttState.lastError }[mqttState.status];
+    const label = {
+      off: 'Non connesso',
+      connecting: 'Connessione in corso…',
+      on: 'Connesso — ' + describeMqttTrigger(),
+      error: 'Errore: ' + mqttState.lastError
+    }[mqttState.status];
     el.mqttStatus.className = 'mqtt-status' + (mqttState.status === 'error' ? ' is-error' : '');
     el.mqttStatus.innerHTML = '<i class="dot ' + dotClass + '"></i> <span></span>';
     el.mqttStatus.querySelector('span').textContent = label;
@@ -372,6 +369,43 @@
   // Un browser parla MQTT solo incapsulato in WebSocket: le porte TCP native
   // non sono raggiungibili e il tentativo scadrebbe senza spiegazioni.
   const MQTT_TCP_PORTS = { 1883: 'MQTT su TCP in chiaro', 8883: 'MQTT su TCP con TLS' };
+  const MQTT_WILDCARD = '*';
+
+  // L'asterisco sopravvive alla normalizzazione, che altrimenti lo
+  // eliminerebbe insieme a ogni altro carattere non alfanumerico.
+  function parseTriggerKeywords(raw) {
+    return (raw || '').split(',')
+      .map((s) => s.trim())
+      .map((s) => (s === MQTT_WILDCARD ? MQTT_WILDCARD : normalizeWord(s)))
+      .filter(Boolean);
+  }
+
+  // Usata sia da «Salva impostazioni» sia da «Connetti»: senza, chi compila i
+  // campi e preme solo Connetti resta con i filtri vuoti e non invia nulla.
+  function readMqttFormIntoSettings() {
+    settings.mqtt.host = el.mqttHost.value.trim() || DEFAULT_SETTINGS.mqtt.host;
+    settings.mqtt.port = parseInt(el.mqttPort.value, 10) || DEFAULT_SETTINGS.mqtt.port;
+    settings.mqtt.path = normalizeMqttPath(el.mqttPath.value);
+    settings.mqtt.tls = el.mqttTls.checked;
+    settings.mqtt.username = el.mqttUser.value;
+    settings.mqtt.password = el.mqttPass.value;
+    settings.mqtt.topic = el.mqttTopic.value.trim() || DEFAULT_SETTINGS.mqtt.topic;
+    settings.mqtt.triggerKeywords = parseTriggerKeywords(el.mqttTriggerKeywords.value);
+    settings.mqtt.triggerSource = el.mqttTriggerSource.value;
+  }
+
+  // Riassume cosa verrà effettivamente inviato: senza questo, una regola non
+  // configurata produce solo silenzio e sembra un guasto.
+  function describeMqttTrigger() {
+    const kws = settings.mqtt.triggerKeywords;
+    const src = settings.mqtt.triggerSource;
+    const speaker = src === 'any' ? null : (session.speakers.find((s) => s.id === src) || {}).name || 'una voce specifica';
+    const from = speaker ? ' di ' + speaker : '';
+    if (kws.includes(MQTT_WILDCARD)) return 'invio per ogni parola' + from;
+    if (kws.length) return 'invio per ' + kws.length + (kws.length === 1 ? ' parola chiave' : ' parole chiave') + from;
+    if (speaker) return 'invio per ogni parola' + from;
+    return 'nessun invio: indica delle parole chiave, oppure * per tutte';
+  }
 
   // «mqtt» invece di «/mqtt» è una svista evidente: la correggiamo in silenzio.
   // Un valore con protocollo passa intatto, perché va spiegato, non aggiustato.
@@ -412,6 +446,10 @@
     el.mqttPath.value = cfg.path; // mostra il percorso effettivamente usato
     const problem = describeMqttMisconfiguration(cfg);
     if (problem) { setMqttStatus('error', problem); return; }
+    // Connettersi implica adottare la configurazione a schermo, filtri
+    // compresi: altrimenti si resta collegati ma senza regole di invio.
+    readMqttFormIntoSettings();
+    saveSettings();
     connectMqtt(cfg);
   });
 
@@ -504,7 +542,8 @@
     const sourceFilter = settings.mqtt.triggerSource;
     if (!kws.length && sourceFilter === 'any') return; // niente configurato
 
-    const wordMatch = kws.length ? kws.includes(normalizeWord(entry.text)) : true;
+    const wordMatch = kws.includes(MQTT_WILDCARD) ? true
+      : (kws.length ? kws.includes(normalizeWord(entry.text)) : true);
     const sourceMatch = sourceFilter === 'any' ? true : sourceFilter === entry.speaker.id;
     if (!(wordMatch && sourceMatch)) return;
 
@@ -725,6 +764,9 @@
   }
 
   function renameSpeaker(speakerId) {
+    // A sessione conclusa la trascrizione è un atto chiuso: rinominare una
+    // voce non aggiornerebbe la cronologia già archiviata.
+    if (!session.active) return;
     const sp = session.speakers.find((s) => s.id === speakerId);
     if (!sp) return;
     const name = prompt('Assegna un nome a questa voce:', sp.name);
@@ -866,6 +908,7 @@
     session.remainingSeconds = session.unlimited ? MAX_UNLIMITED_SECONDS : selectedMinutes * 60;
 
     el.transcriptList.innerHTML = '';
+    el.transcriptList.classList.remove('locked');
     el.emptyHint.style.display = '';
     el.emptyHint.textContent = 'In ascolto… le parole classificate appariranno qui.';
     el.interimLine.hidden = true;
@@ -956,6 +999,11 @@
     el.gunBarrel.classList.remove('active');
     el.micLevel.style.width = '0%';
     el.interimLine.hidden = true;
+
+    el.transcriptList.classList.add('locked');
+    el.transcriptList.querySelectorAll('.speaker-badge').forEach((b) => {
+      b.title = 'Sessione conclusa: il nome non è più modificabile';
+    });
 
     // reset selezione durata al default per la prossima sessione
     selectedMinutes = 10;
